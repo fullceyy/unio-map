@@ -9,7 +9,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "3 1 * *" # 03 UTC on the 1st of each month
+    - cron: "17 3 1 * *" # 03:17 UTC on the 1st of each month
   workflow_dispatch:
     inputs:
       refresh:
