@@ -5,7 +5,7 @@
  *   1. fetch data.json (produced by scripts/process.py)
  *   2. convert the compact records into readable `places` objects
  *   3. create the MapLibre map with a style built from that data (buildMapStyle)
- *   4. every time the user changes a category or the search, call render(),
+ *   4. every time the user changes a category, call render(),
  *      which recomputes the visible places and redraws the list + map
  *
  * On the map, campus buildings and dorms are solid campus colour and stations colour their
@@ -38,14 +38,6 @@ const CATEGORIES_HIDDEN_BY_DEFAULT = [];
  * Dorms keep the campus colour. If two of these share a building, the first in the list wins.
  */
 const BUILDING_CATEGORIES = ["station", "dorm"];
-
-/** "Nearest …" tiles at the top of the panel: category id + tile label. */
-const NEAREST_TILES = [
-  { category: "grocery", label: "Supermarket" },
-  { category: "mall", label: "Mall" },
-  { category: "bank", label: "Bank" },
-  { category: "dorm", label: "Dorm" },
-];
 
 const SELECTED_COLOR = "#e63b2e"; // selected building / dot ring
 const LONG_PRESS_MS = 550; // hold this long to open Google Maps
@@ -120,7 +112,6 @@ const state = {
   enabledCategories: new Set(
     CATEGORIES.map((c) => c.id).filter((id) => !CATEGORIES_HIDDEN_BY_DEFAULT.includes(id)),
   ),
-  searchText: "",
   selectedIndex: -1, // index into state.places, -1 = nothing selected
   selectedBuildingId: null, // building drawn in SELECTED_COLOR, null = none
   is3d: false,
@@ -156,15 +147,6 @@ function formatDistance(meters) {
 
 function formatMinutes(minutes) {
   return minutes < 1 ? "<1 min" : `${Math.round(minutes)} min`;
-}
-
-/** Lower-case and strip accents so "zabka" matches "Żabka". */
-function normalizeForSearch(text) {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/ł/g, "l");
 }
 
 /** Debug mode: open the site with #debug at the end of the address. Cards then show OSM ids. */
@@ -504,19 +486,10 @@ function applyPaletteToMap() {
 // Filtering and rendering
 // ---------------------------------------------------------------------------
 
-/** Indexes of the places that pass the current search and category filters. */
+/** Indexes of the places in the enabled categories. */
 function visiblePlaceIndexes() {
-  const search = normalizeForSearch(state.searchText.trim());
-
   return state.places
-    .filter((place) => {
-      if (search) {
-        // A search looks through every category, not only the enabled ones.
-        const haystack = `${place.name} ${place.kind} ${categoryById[place.category].label}`;
-        return normalizeForSearch(haystack).includes(search);
-      }
-      return state.enabledCategories.has(place.category);
-    })
+    .filter((place) => state.enabledCategories.has(place.category))
     .map((place) => place.index);
 }
 
@@ -579,9 +552,9 @@ function render() {
   $("#list").innerHTML = visible.length
     ? visible.slice(0, MAX_LIST_ITEMS).map(listItemHtml).join("") +
       (visible.length > MAX_LIST_ITEMS
-        ? `<div class="empty">Showing the nearest ${MAX_LIST_ITEMS}. Narrow the search to see more.</div>`
+        ? `<div class="empty">Showing the nearest ${MAX_LIST_ITEMS}. Turn off some categories to see more.</div>`
         : "")
-    : `<div class="empty">Nothing matches. Try another search or category.</div>`;
+    : `<div class="empty">No category selected. Tap one above to show its places.</div>`;
 
   for (const chip of document.querySelectorAll("#categories .chip")) {
     chip.setAttribute("aria-pressed", state.enabledCategories.has(chip.dataset.category));
@@ -964,20 +937,6 @@ function renderCategoryChips() {
   }).join("");
 }
 
-function renderNearestTiles() {
-  $("#nearest").innerHTML = NEAREST_TILES.map((tile) => {
-    // Places are sorted by walking time, so the first match is the nearest.
-    const place = state.places.find((p) => p.category === tile.category && !p.onCampus);
-    if (!place) return "";
-    return `
-      <button class="tile" data-index="${place.index}">
-        <small><span class="dot" style="background:${categoryById[tile.category].color}"></span>${tile.label}</small>
-        <strong>${formatMinutes(place.walkMinutes)}</strong>
-        <span>${escapeHtml(place.name)}</span>
-      </button>`;
-  }).join("");
-}
-
 /** HTML marker pinned to a map position (used for labels, since the map has no font files). */
 function addTextMarker(text, lngLat, className, rotationDegrees = 0) {
   const element = document.createElement("div");
@@ -1065,7 +1024,6 @@ function init(data) {
     buildingGroups.get(group).push(feature.properties.id);
   }
   renderCategoryChips();
-  renderNearestTiles();
   createMap();
   render();
 }
@@ -1083,19 +1041,9 @@ $("#categories").addEventListener("click", (event) => {
   render();
 });
 
-$("#search").addEventListener("input", (event) => {
-  state.searchText = event.target.value;
-  render();
-});
-
 $("#list").addEventListener("click", (event) => {
   const item = event.target.closest(".item");
   if (item) selectPlace(Number(item.dataset.index));
-});
-
-$("#nearest").addEventListener("click", (event) => {
-  const tile = event.target.closest(".tile");
-  if (tile) selectPlace(Number(tile.dataset.index));
 });
 
 $("#tab-around").addEventListener("click", () => setView("around"));

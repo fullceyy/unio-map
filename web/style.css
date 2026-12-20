@@ -3,7 +3,7 @@
  * Sections:
  *   1. Theme colours (light/dark)
  *   2. Page layout (side panel + map)
- *   3. Side panel: header, "nearest" tiles, search, filters, list
+ *   3. Side panel: header, filters, list
  *   4. Map overlays: buttons, legend, text labels, popup
  *   5. MapLibre basics (a trimmed copy of the parts of maplibre-gl.css this page needs)
  *   6. Phone layout
@@ -97,48 +97,6 @@ h1 b {
   font-size: 14px;
 }
 
-/* "Nearest supermarket / mall / ..." tiles */
-.nearest {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 14px;
-}
-.tile {
-  all: unset;
-  cursor: pointer;
-  background: var(--soft);
-  border: 1px solid transparent;
-  border-radius: 10px;
-  padding: 9px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.tile:hover,
-.tile:focus-visible {
-  border-color: var(--ring);
-}
-.tile small {
-  font-size: 12px;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.tile strong {
-  font:
-    700 20px/1.1 Archivo,
-    sans-serif;
-  white-space: nowrap;
-}
-.tile span {
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Tabs: "Around campus" / "Getting here" */
 .tabs {
   display: flex;
@@ -173,10 +131,6 @@ h1 b {
 }
 .view[hidden] {
   display: none;
-}
-#view-around .nearest {
-  margin: 0;
-  padding: 14px 20px 0;
 }
 
 /* "Getting here" */
@@ -333,7 +287,7 @@ h1 b {
   color: #fff;
 }
 
-/* Coloured category dot used in tiles, chips and list rows */
+/* Coloured category dot used in chips and list rows */
 .dot {
   width: 9px;
   height: 9px;
@@ -350,22 +304,6 @@ h1 b {
   flex-direction: column;
   gap: 10px;
 }
-.search {
-  width: 100%;
-  font:
-    16px Inter,
-    sans-serif;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--soft);
-  color: var(--ink);
-}
-.search:focus {
-  outline: 2px solid var(--ring);
-  outline-offset: 0;
-}
-
 .chips {
   display: flex;
   flex-wrap: wrap;
