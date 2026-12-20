@@ -9,3 +9,4 @@ Thumbs.db
 # so only the processed web/data.json is kept in git
 data/raw/
 node_modules/
+README.md
