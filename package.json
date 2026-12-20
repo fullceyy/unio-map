@@ -1,0 +1,11 @@
+{
+  "name": "psk-campus-map",
+  "private": true,
+  "description": "Walking-distance map of amenities around Politechnika Świętokrzyska",
+  "scripts": {
+    "format": "prettier --write web/index.html web/style.css web/app.js"
+  },
+  "devDependencies": {
+    "prettier": "^3.0.0"
+  }
+}

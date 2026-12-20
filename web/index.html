@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Around PŚk Campus</title>
+
+    <!-- Fonts (Google Fonts) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="style.css" />
+  </head>
+
+  <body>
+    <div class="app">
+      <!-- Left panel: summary, filters and the list of places -->
+      <aside class="panel">
+        <header class="panel-header">
+          <h1>Around <b>Politechnika Świętokrzyska</b></h1>
+          <p class="subtitle">Kielce · tap a place for details, press and hold it to open Google Maps</p>
+        </header>
+
+        <!-- Two views share the panel; the map changes with them -->
+        <div class="tabs" role="tablist" aria-label="Views">
+          <button class="tab" role="tab" id="tab-around" aria-selected="true" aria-controls="view-around">
+            Around campus
+          </button>
+          <button class="tab" role="tab" id="tab-getting" aria-selected="false" aria-controls="view-getting">
+            Getting here
+          </button>
+        </div>
+
+        <!-- View 1: places around campus -->
+        <section class="view" id="view-around" role="tabpanel" aria-labelledby="tab-around">
+          <!-- "Nearest supermarket / mall / ..." tiles, filled in by app.js -->
+          <div class="nearest" id="nearest"></div>
+
+          <div class="controls">
+            <input
+              class="search"
+              id="search"
+              type="search"
+              placeholder="Search places, e.g. Lidl, Biedronka, PKO…"
+              aria-label="Search places"
+            />
+            <!-- Category chips, filled in by app.js -->
+            <div class="chips" id="categories" role="group" aria-label="Categories"></div>
+          </div>
+
+          <div class="count" id="count">Loading places…</div>
+          <div class="list" id="list"></div>
+        </section>
+
+        <!-- View 2: how to get to campus from the railway / bus station; filled in by app.js -->
+        <section class="view getting" id="view-getting" role="tabpanel" aria-labelledby="tab-getting" hidden>
+          <div class="segmented origins" id="origins" role="group" aria-label="Arriving at"></div>
+          <p class="getting-intro">Direct buses to the <b>Politechnika</b> stop, next to campus.</p>
+          <div class="options" id="options"></div>
+          <div class="tickets" id="tickets"></div>
+        </section>
+
+        <footer class="footnote">
+          Map data © OpenStreetMap contributors (fetched Nov–Dec 2026). Walking times assume 4.8 km/h along
+          mapped footpaths and streets, starting from the edge of the main campus.
+        </footer>
+      </aside>
+
+      <!-- Right side: the map -->
+      <main class="map-area">
+        <div id="map"></div>
+
+        <div class="map-buttons">
+          <button class="map-button" id="toggle-3d" aria-pressed="false">3D view</button>
+          <button class="map-button" id="recenter">Recenter</button>
+        </div>
+
+        <div class="legend">
+          <span><i style="background: var(--accent)"></i>Campus enclosure</span>
+          <span><i style="background: #f3b1a8"></i>Campus buildings &amp; dorms</span>
+        </div>
+
+        <div class="status" id="status">Loading map…</div>
+        <div class="toast" id="toast" role="status" hidden></div>
+      </main>
+    </div>
+
+    <!-- MapLibre GL JS (map rendering), then the app -->
+    <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

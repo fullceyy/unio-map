@@ -1,0 +1,94 @@
+# Builds and publishes the site to GitHub Pages.
+#  - every push to main: publish web/ as it is in the repo
+#  - on the 1st of every month (and on demand, "Run workflow" > tick "refresh"): download fresh
+#    OpenStreetMap data, rebuild web/data.json, commit it if it changed, then publish
+# If anything fails, nothing is published and the site keeps its previous version.
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "3 1 * *" # 03 UTC on the 1st of each month
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: "Download fresh OpenStreetMap data first"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # commit the refreshed data.json
+  pages: write # publish to GitHub Pages
+  id-token: write # required by deploy-pages
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.event_name == 'schedule' || inputs.refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+
+      - run: pip install -r scripts/requirements.txt
+
+      - name: Download OpenStreetMap data
+        run: python scripts/fetch_osm.py
+
+      - name: Build web/data.json
+        run: python scripts/process.py
+
+      - name: Sanity check
+        run: |
+          python - <<'PY'
+          import json
+          d = json.load(open('web/data.json', encoding='utf-8'))
+          buildings, places = len(d['buildings']['features']), len(d['pois'])
+          stations = sum(p['c'] == 'station' for p in d['pois'])
+          print(f'{buildings} buildings, {places} places, {stations} stations')
+          assert buildings > 10000 and places > 30 and stations == 2, 'data looks incomplete, not publishing'
+          PY
+
+      - name: Commit data.json if it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add web/data.json
+          if git diff --cached --quiet; then
+            echo "Map data unchanged."
+          else
+            git commit -m "Refresh OpenStreetMap data ($(date -u +%Y-%m-%d))"
+            git push
+          fi
+
+  deploy:
+    needs: refresh
+    # runs after a successful refresh, or on its own when no refresh was asked for
+    if: ${{ !cancelled() && needs.refresh.result != 'failure' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main # includes the data commit made by the refresh job
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
