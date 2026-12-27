@@ -1,0 +1,19 @@
+FIXES TODO:
+    MOBILE VERSION --
+[] scroll takes up both panel and map.
+[] maybe make the panel collapsible to prio the map.
+
+    GLOBAL VERSION --
+[] Russian, Kazakh support.
+[] Train lines to popular neighbouring cities. (Krakow, Warsaw)
+[] Suggest that everything is up to date only by the knowledge of the Author --
+    -- and the ThirdParty libs he utilizes.
+[] If something is not up to date, write a simple description of the issue --
+    -- and send it to me type of tab.
+[] Theme switch.
+[] Maybe my own statement for now?
+[] Добавить ещё подписи каждого здания в кампусе и будет уже лучше любой карты на сайте пск @V.K
+[] To stop it happening after future pushes:
+    the workflow can stamp each deploy's commit id onto the file links --
+    -- (app.js?v=4a78142, style.css?v=4a78142). The browser then sees new addresses & 
+    always downloads matching files. That's two small edits, to index.html and deploy.yml @A.I

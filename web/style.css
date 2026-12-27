@@ -6,7 +6,7 @@
  *   3. Side panel: header, filters, list
  *   4. Map overlays: buttons, legend, text labels, popup
  *   5. MapLibre basics (a trimmed copy of the parts of maplibre-gl.css this page needs)
- *   6. Phone layout
+ *   6. Phone layout (map + bottom sheet + bottom bar)
  */
 
 /* ---------- 1. Theme colours ---------- */
@@ -120,6 +120,15 @@ h1 b {
 }
 .tab:focus-visible {
   outline: 2px solid var(--ring);
+}
+/* Icons and the light/dark item only appear in the phone bottom bar */
+.tab-icon,
+.theme-tab {
+  display: none;
+}
+/* Phone bottom-sheet grip */
+.sheet-handle {
+  display: none;
 }
 
 /* Each view fills the rest of the panel */
@@ -445,6 +454,30 @@ h1 b {
 }
 .map-button:focus-visible {
   outline: 2px solid var(--ring);
+}
+
+/* Light/dark switch: shows a moon in light mode and a sun in dark mode */
+.theme-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.theme-button svg,
+.tab-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-theme-toggle] .icon-sun,
+[data-theme-toggle][data-dark="true"] .icon-moon {
+  display: none;
+}
+[data-theme-toggle][data-dark="true"] .icon-sun {
+  display: block;
 }
 
 .legend {
@@ -773,43 +806,210 @@ h1 b {
   max-width: 240px;
 }
 
-/* ---------- 6. Phone layout (keep 760px in sync with MOBILE_BREAKPOINT in app.js) ---------- */
+/* ---------- 6. Phone layout (keep 760px in sync with MOBILE_BREAKPOINT in app.js) ----------
+ *
+ *   ┌──────────────────────┐  title bar          (fixed, --topbar-h)
+ *   │ map                  │  map                (fixed, between the bars)
+ *   │                      │
+ *   ├────── grip ──────────┤  bottom sheet       (fixed, height --sheet-h, set by app.js)
+ *   │ filters, list / bus  │
+ *   ├──────────────────────┤
+ *   │ Around · Getting · ☾ │  bottom bar         (fixed, --nav-h)
+ *   └──────────────────────┘
+ */
 
 @media (max-width: 760px) {
-  body {
-    overflow: auto;
+  :root {
+    --topbar-h: 52px;
+    --nav-h: calc(60px + env(safe-area-inset-bottom));
+    --sheet-h: 168px; /* replaced by app.js */
   }
+
   .app {
-    grid-template-columns: 1fr;
-    height: auto;
+    display: block;
+    height: 100dvh;
   }
-  .map-area {
-    order: -1;
-    height: 58vh;
-    position: sticky;
-    top: 0;
-    z-index: 1;
-  } /* map on top */
-  .panel {
-    border-right: 0;
-    overflow: visible;
-  }
-  .list {
-    overflow: visible;
-  }
+
+  /* Title bar */
   .panel-header {
-    padding: 16px;
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: var(--topbar-h);
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
   }
+  h1 {
+    font-size: 17px;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .subtitle {
+    display: none; /* shown once as a toast instead */
+  }
+
+  /* Map between the bars */
+  .map-area {
+    position: fixed;
+    top: var(--topbar-h);
+    bottom: var(--nav-h);
+    left: 0;
+    right: 0;
+  }
+  .map-buttons {
+    top: 10px;
+    right: 10px;
+  }
+  .theme-button {
+    display: none; /* the switch is in the bottom bar */
+  }
+  .maplibregl-ctrl-group {
+    display: none; /* zoom with two fingers instead */
+  }
+  /* Attribution, legend and messages stay just above the sheet */
+  .maplibregl-ctrl-bottom-right,
+  .maplibregl-ctrl-bottom-left {
+    bottom: var(--sheet-h);
+    transition: bottom 0.25s ease;
+  }
+  /* Legend: top-left, two lines, clear of the map credit at the bottom */
+  .legend {
+    top: 10px;
+    left: 10px;
+    bottom: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+  .toast {
+    bottom: calc(var(--sheet-h) + 48px);
+    transition: bottom 0.25s ease;
+  }
+  .status {
+    bottom: var(--sheet-h);
+  }
+
+  /* Bottom sheet */
+  .panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--nav-h);
+    height: var(--sheet-h);
+    z-index: 20;
+    border-right: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18);
+    transition: height 0.25s ease;
+  }
+  .sheet-dragging .panel,
+  .sheet-dragging .toast,
+  .sheet-dragging .maplibregl-ctrl-bottom-right,
+  .sheet-dragging .maplibregl-ctrl-bottom-left {
+    transition: none;
+  }
+  .sheet-handle {
+    display: grid;
+    place-items: center;
+    height: 22px;
+    flex-shrink: 0;
+    cursor: grab;
+    touch-action: none;
+  }
+  .sheet-handle span {
+    width: 40px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--line);
+  }
+  /* Areas that drag the sheet instead of scrolling the page */
   .controls,
   .count,
-  .footnote,
-  .item {
+  .origins,
+  .getting-intro {
+    touch-action: none;
+  }
+  .controls {
+    padding: 2px 16px 10px;
+  }
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto; /* one swipeable row of filters */
+    scrollbar-width: none;
+    touch-action: pan-x;
+    /* fade at the right edge hints that more filters are a swipe away */
+    mask-image: linear-gradient(to right, #000 82%, transparent);
+    padding-right: 32px;
+  }
+  .chip {
+    flex-shrink: 0;
+  }
+  .count {
     padding-inline: 16px;
   }
-  .legend {
-    bottom: 30px;
-    font-size: 11px;
-    gap: 8px;
+  .item {
+    padding: 12px 16px; /* bigger touch targets */
+  }
+  .getting {
+    padding: 4px 16px 20px;
+  }
+  .footnote {
+    display: none;
+  }
+  .panel[data-sheet="full"] .footnote {
+    display: block;
+    padding-inline: 16px;
+  }
+
+  /* Bottom bar: the two views + the light/dark switch */
+  .tabs {
+    position: fixed;
+    inset: auto 0 0 0;
+    height: var(--nav-h);
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    padding: 6px 6px env(safe-area-inset-bottom);
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+  }
+  .tab,
+  .theme-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    margin: 0;
+    padding: 4px 0;
+    border-bottom: 0;
+    border-radius: 10px;
+    font-size: 12px;
+    text-align: center;
+  }
+  .tab[aria-selected="true"] {
+    color: var(--accent);
+  }
+  .tab-icon {
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+  [data-theme-toggle] .icon-sun {
+    display: none;
+  }
+  [data-theme-toggle][data-dark="true"] .icon-sun {
+    display: block;
   }
 }
 

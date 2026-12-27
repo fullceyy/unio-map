@@ -138,7 +138,9 @@ def is_hidden(name):
 
 
 def is_student_dorm(tags):
-    return tags.get('building') == 'dormitory' and tags.get('name', '').startswith('Dom Studenta')
+    """A PŚk student dorm (UJK, the other university in Kielce, names its dorms the same way)."""
+    name = tags.get('name', '')
+    return tags.get('building') == 'dormitory' and name.startswith('Dom Studenta') and 'UJK' not in name
 
 
 feature_collection = lambda features: {'type': 'FeatureCollection', 'features': features}

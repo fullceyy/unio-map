@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Around PŚk Campus</title>
 
     <!-- Fonts (Google Fonts) -->
@@ -14,24 +14,59 @@
     />
 
     <link rel="stylesheet" href="style.css" />
+
+    <!-- Apply the saved light/dark choice before the page draws, so it never flashes the wrong theme -->
+    <script>
+      try {
+        const savedTheme = localStorage.getItem("theme");
+        if (savedTheme === "light" || savedTheme === "dark")
+          document.documentElement.dataset.theme = savedTheme;
+      } catch {}
+    </script>
   </head>
 
   <body>
     <div class="app">
       <!-- Left panel: summary, filters and the list of places -->
-      <aside class="panel">
+      <!-- On phones the panel becomes a bottom sheet over the map; the grip resizes it -->
+      <aside class="panel" data-sheet="peek">
+        <div class="sheet-handle" id="sheet-handle" aria-hidden="true"><span></span></div>
+
         <header class="panel-header">
           <h1>Around <b>Politechnika Świętokrzyska</b></h1>
           <p class="subtitle">Kielce · tap a place for details, press and hold it to open Google Maps</p>
         </header>
 
-        <!-- Two views share the panel; the map changes with them -->
+        <!-- Two views share the panel; the map changes with them. On phones this is the bottom bar,
+             with the light/dark switch as a third item (icons are only shown there). -->
         <div class="tabs" role="tablist" aria-label="Views">
           <button class="tab" role="tab" id="tab-around" aria-selected="true" aria-controls="view-around">
-            Around campus
+            <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21z" />
+              <circle cx="12" cy="9.8" r="2.3" />
+            </svg>
+            <span>Around campus</span>
           </button>
           <button class="tab" role="tab" id="tab-getting" aria-selected="false" aria-controls="view-getting">
-            Getting here
+            <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="5" y="3" width="14" height="15" rx="3" />
+              <path d="M5 11h14M8.5 21v-3M15.5 21v-3" />
+              <circle cx="8.5" cy="14.5" r="0.6" />
+              <circle cx="15.5" cy="14.5" r="0.6" />
+            </svg>
+            <span>Getting here</span>
+          </button>
+          <button class="tab theme-tab" type="button" data-theme-toggle>
+            <svg class="tab-icon icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+            </svg>
+            <svg class="tab-icon icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              />
+            </svg>
+            <span class="theme-label">Dark mode</span>
           </button>
         </div>
 
@@ -65,6 +100,19 @@
         <div id="map"></div>
 
         <div class="map-buttons">
+          <!-- Light/dark switch (desktop; on phones it is in the bottom bar) -->
+          <button class="map-button theme-button" type="button" data-theme-toggle>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+            </svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              />
+            </svg>
+            <span class="theme-label">Dark mode</span>
+          </button>
           <button class="map-button" id="toggle-3d" aria-pressed="false">3D view</button>
           <button class="map-button" id="recenter">Recenter</button>
         </div>
@@ -82,5 +130,12 @@
     <!-- MapLibre GL JS (map rendering), then the app -->
     <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
     <script src="app.js"></script>
+
+    <!-- Visit counter (GoatCounter: no cookies). Dashboard: https://fullceyy.goatcounter.com -->
+    <script
+      data-goatcounter="https://fullceyy.goatcounter.com/count"
+      async
+      src="//gc.zgo.at/count.js"
+    ></script>
   </body>
 </html>

@@ -62,6 +62,8 @@ const MAX_LIST_ITEMS = 300; // longer lists are cut to keep the DOM light
 const MOBILE_BREAKPOINT = 760; // px, must match the @media rule in style.css
 const START_ZOOM_DESKTOP = 14.6;
 const START_ZOOM_MOBILE = 13.9;
+const SHEET_PEEK_PX = 168; // phones: height of the collapsed bottom sheet (grip + filters + count)
+const SHEET_DRAG_START_PX = 6; // finger movement before a touch on the sheet counts as a drag
 const STREET_LABEL_MIN_ZOOM = 14.6; // street-name labels hide below this zoom
 const PITCH_3D = 58; // camera tilt in 3D mode (degrees)
 const BEARING_3D = -25; // camera rotation in 3D mode (degrees)
@@ -118,9 +120,11 @@ const state = {
   view: "around", // "around" (places) or "getting" (how to get here)
   originId: "train", // "Getting here": which station you arrive at
   optionIndex: 0, // "Getting here": which bus line is shown
+  sheet: "peek", // phones: bottom sheet height, "peek" | "half" | "full"
 };
 
 let map = null; // maplibregl.Map
+let mapReady = false; // true once the map's first "load" event has fired
 let popup = null; // currently open maplibregl.Popup
 let buildingsById = new Map(); // building id -> GeoJSON feature (from data.buildings)
 let buildingGroups = new Map(); // group id "g" -> [building ids] (one site made of several buildings)
@@ -169,6 +173,27 @@ function isDarkMode() {
 
 function currentPalette() {
   return isDarkMode() ? MAP_PALETTES.dark : MAP_PALETTES.light;
+}
+
+/** Light/dark switch. The choice is saved, and index.html applies it on the next visit. */
+function toggleTheme() {
+  const next = isDarkMode() ? "light" : "dark";
+  document.documentElement.dataset.theme = next; // the map re-colours itself (see createMap)
+  try {
+    localStorage.setItem("theme", next);
+  } catch {
+    // storage can be blocked (private mode); the switch still works for this visit
+  }
+  updateThemeButtons();
+}
+
+/** The switch names the theme it switches to, with a moon or a sun icon. */
+function updateThemeButtons() {
+  const dark = isDarkMode();
+  for (const button of document.querySelectorAll("[data-theme-toggle]")) {
+    button.dataset.dark = dark;
+    button.querySelector(".theme-label").textContent = dark ? "Light mode" : "Dark mode";
+  }
 }
 
 /**
@@ -464,7 +489,7 @@ function buildingColorExpression(colors) {
 
 /** Re-colour the map when the light/dark theme changes. */
 function applyPaletteToMap() {
-  if (!map || !map.isStyleLoaded()) return;
+  if (!mapReady) return;
   const colors = currentPalette();
   const setPaint = (layer, property, value) =>
     map.getLayer(layer) && map.setPaintProperty(layer, property, value);
@@ -662,7 +687,12 @@ function selectPlace(index, flyToIt = true) {
   map.setFilter("selected-place", ["==", ["get", "index"], asBuilding ? -1 : index]);
 
   if (flyToIt) {
-    map.easeTo({ center: place.lngLat, zoom: Math.max(map.getZoom(), 16.5), duration: 900 });
+    map.easeTo({
+      center: place.lngLat,
+      zoom: Math.max(map.getZoom(), 16.5),
+      offset: mapCenterOffset(),
+      duration: 900,
+    });
   }
 
   render();
@@ -889,7 +919,9 @@ function showGettingHereOnMap() {
     bounds.extend(point);
   }
   map.fitBounds(bounds, {
-    padding: isMobile() ? 40 : { top: 80, bottom: 70, left: 60, right: 60 },
+    padding: isMobile()
+      ? { top: 60, bottom: visibleSheetHeight() + 24, left: 70, right: 70 } // room for the stop labels
+      : { top: 80, bottom: 70, left: 60, right: 60 },
     maxZoom: 16,
     duration: 900,
   });
@@ -914,13 +946,130 @@ function setView(view) {
   if (popup) popup.remove();
 
   if (view === "getting") {
+    setSheet("half"); // phones: room for the bus options, route still visible above
     renderGettingHere();
-    if (map && map.isStyleLoaded()) showGettingHereOnMap();
+    if (mapReady) showGettingHereOnMap();
   } else {
+    setSheet("peek");
     clearTransitMap();
-    map.easeTo({ center: state.data.center, zoom: startZoom(), duration: 800 });
+    recenterMap();
   }
   render();
+}
+
+function recenterMap(duration = 800) {
+  map.easeTo({ center: state.data.center, zoom: startZoom(), offset: mapCenterOffset(), duration });
+}
+
+// ---------------------------------------------------------------------------
+// Phone bottom sheet
+// ---------------------------------------------------------------------------
+// On phones the panel is a sheet over the bottom of the map with three heights. Its height is the
+// CSS variable --sheet-h, which the map controls, legend and toast also use to stay above it.
+
+function sheetHeights() {
+  const available = innerHeight - $(".panel-header").offsetHeight - $(".tabs").offsetHeight;
+  return {
+    peek: Math.min(SHEET_PEEK_PX, available),
+    half: Math.round(available * 0.5),
+    full: Math.round(available - 12), // a strip of map stays visible
+  };
+}
+
+function setSheet(name) {
+  state.sheet = name;
+  $(".panel").dataset.sheet = name;
+  if (isMobile()) {
+    document.documentElement.style.setProperty("--sheet-h", `${sheetHeights()[name]}px`);
+  } else {
+    document.documentElement.style.removeProperty("--sheet-h");
+  }
+}
+
+function visibleSheetHeight() {
+  return isMobile() ? sheetHeights()[state.sheet] : 0;
+}
+
+/** Camera offset that centres a point in the part of the map not covered by the sheet. */
+function mapCenterOffset() {
+  return [0, -visibleSheetHeight() / 2];
+}
+
+/**
+ * Drag the grip (or the filters / count row) up or down; it snaps to the nearest height. A short
+ * tap on the grip or the count row opens or closes the sheet instead.
+ */
+function setUpSheetDrag() {
+  const panel = $(".panel");
+  const grabZones = ".sheet-handle, .controls, .count, .origins, .getting-intro";
+  let drag = null;
+  let swallowNextClick = false;
+
+  panel.addEventListener("pointerdown", (event) => {
+    if (!isMobile() || !event.target.closest(grabZones)) return;
+    drag = { id: event.pointerId, startY: event.clientY, startHeight: panel.offsetHeight, moved: false };
+    // Follow the pointer on the whole window: a drag soon leaves the sheet (most of all with a mouse).
+    addEventListener("pointermove", onMove);
+    addEventListener("pointerup", finish);
+    addEventListener("pointercancel", finish);
+  });
+
+  const onMove = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dy = event.clientY - drag.startY;
+    if (!drag.moved) {
+      if (Math.abs(dy) < SHEET_DRAG_START_PX) return;
+      drag.moved = true;
+      document.documentElement.classList.add("sheet-dragging"); // no transitions while following the finger
+    }
+    const heights = sheetHeights();
+    const height = Math.min(heights.full, Math.max(heights.peek * 0.7, drag.startHeight - dy));
+    document.documentElement.style.setProperty("--sheet-h", `${height}px`);
+  };
+
+  const finish = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { moved, startY } = drag;
+    drag = null;
+    removeEventListener("pointermove", onMove);
+    removeEventListener("pointerup", finish);
+    removeEventListener("pointercancel", finish);
+    if (!moved) {
+      if (event.type === "pointerup" && event.target.closest(".sheet-handle, .count")) {
+        setSheet(state.sheet === "peek" ? "half" : "peek");
+      }
+      return;
+    }
+    document.documentElement.classList.remove("sheet-dragging");
+    swallowNextClick = true; // the release must not also press a filter chip
+    setTimeout(() => (swallowNextClick = false), 0);
+
+    // Snap to the nearest height; a clear swipe always moves at least one step.
+    const names = ["peek", "half", "full"];
+    const heights = sheetHeights();
+    const current = panel.offsetHeight;
+    let target = names.reduce((best, name) =>
+      Math.abs(heights[name] - current) < Math.abs(heights[best] - current) ? name : best,
+    );
+    const dy = event.clientY - startY;
+    if (target === state.sheet && Math.abs(dy) > 40) {
+      const step = dy < 0 ? 1 : -1;
+      target = names[Math.min(2, Math.max(0, names.indexOf(state.sheet) + step))];
+    }
+    setSheet(target);
+  };
+  panel.addEventListener(
+    "click",
+    (event) => {
+      if (!swallowNextClick) return;
+      event.stopPropagation();
+      event.preventDefault();
+    },
+    true,
+  );
+
+  // Keep the heights right when the phone rotates or the browser bars show/hide.
+  addEventListener("resize", () => setSheet(state.sheet));
 }
 
 // ---------------------------------------------------------------------------
@@ -988,12 +1137,18 @@ function createMap() {
     },
   });
 
-  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right"); // hidden on phones (pinch instead)
 
   map.on("load", () => {
+    mapReady = true;
     $("#status").remove();
     addMapLabels();
     render();
+    if (isMobile()) {
+      recenterMap(0); // centre campus above the bottom sheet
+      showFirstVisitHint();
+    }
+    if (state.view === "getting") showGettingHereOnMap(); // switched before the map finished loading
   });
 
   map.on("click", onMapClick);
@@ -1010,7 +1165,21 @@ function createMap() {
     attributes: true,
     attributeFilter: ["data-theme"],
   });
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyPaletteToMap);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    applyPaletteToMap();
+    updateThemeButtons();
+  });
+}
+
+/** Phones have no room for the subtitle, so its hint is shown once as a toast instead. */
+function showFirstVisitHint() {
+  try {
+    if (localStorage.getItem("hintShown")) return;
+    localStorage.setItem("hintShown", "1");
+  } catch {
+    return;
+  }
+  showToast("Tap a place for details, press and hold it to open Google Maps");
 }
 
 function init(data) {
@@ -1043,7 +1212,9 @@ $("#categories").addEventListener("click", (event) => {
 
 $("#list").addEventListener("click", (event) => {
   const item = event.target.closest(".item");
-  if (item) selectPlace(Number(item.dataset.index));
+  if (!item) return;
+  if (isMobile()) setSheet("peek"); // phones: lower the sheet so the place and its card are visible
+  selectPlace(Number(item.dataset.index));
 });
 
 $("#tab-around").addEventListener("click", () => setView("around"));
@@ -1074,9 +1245,15 @@ $("#toggle-3d").addEventListener("click", (event) => {
   map.easeTo({ pitch: state.is3d ? PITCH_3D : 0, bearing: state.is3d ? BEARING_3D : 0, duration: 900 });
 });
 
-$("#recenter").addEventListener("click", () => {
-  map.easeTo({ center: state.data.center, zoom: startZoom(), duration: 800 });
-});
+$("#recenter").addEventListener("click", () => recenterMap());
+
+for (const button of document.querySelectorAll("[data-theme-toggle]")) {
+  button.addEventListener("click", toggleTheme);
+}
+
+updateThemeButtons();
+setSheet("peek");
+setUpSheetDrag();
 
 // ---------------------------------------------------------------------------
 // Go
